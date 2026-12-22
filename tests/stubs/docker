@@ -1,0 +1,33 @@
+#!/bin/sh
+# Test stub: records each argument on its own line between markers, then
+# imitates the parts of buildx the scripts rely on.
+{
+  echo "--- docker"
+  for a in "$@"; do printf '[%s]\n' "$a"; done
+} >>"$STUB_LOG"
+
+if [ "$1" = buildx ] && [ "$2" = build ]; then
+  meta=""
+  prev=""
+  push=false
+  for a in "$@"; do
+    [ "$prev" = --metadata-file ] && meta=$a
+    [ "$a" = --push ] && push=true
+    prev=$a
+  done
+  [ "${STUB_BUILD_RC:-0}" = 0 ] || exit "$STUB_BUILD_RC"
+  if [ -n "$meta" ]; then
+    if [ "$push" = true ] && [ -n "${STUB_DIGEST:-}" ]; then
+      printf '{\n  "buildx.build.ref": "x",\n  "containerimage.digest": "%s"\n}\n' "$STUB_DIGEST" >"$meta"
+    else
+      printf '{\n  "buildx.build.ref": "x"\n}\n' >"$meta"
+    fi
+  fi
+  exit 0
+fi
+
+if [ "$1" = buildx ] && [ "$2" = imagetools ]; then
+  exit "${STUB_INSPECT_RC:-0}"
+fi
+
+exit 0

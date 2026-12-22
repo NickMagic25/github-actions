@@ -1,0 +1,36 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "description": "Keep external actions SHA-pinned with a version comment; automerge patch/minor, review majors by hand",
+  "schedule": ["* 0-3 * * *"],
+  "timezone": "America/New_York",
+  "prCreation": "immediate",
+  "reviewers": ["NickMagic25"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "cosign release installed by cosign-sign",
+      "managerFilePatterns": ["/(^|/)cosign-sign/action\\.yml$/"],
+      "matchStrings": [
+        "cosign-release:\\n(?:\\s+[a-z]+:.*\\n)*?\\s+default: (?<currentValue>v\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "sigstore/cosign",
+      "datasourceTemplate": "github-releases"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Automerge patch and minor updates after CI checks pass; majors stay manual",
+      "matchUpdateTypes": [
+        "patch",
+        "minor"
+      ],
+      "automerge": true,
+      "automergeType": "pr",
+      "ignoreTests": false
+    }
+  ]
+}
