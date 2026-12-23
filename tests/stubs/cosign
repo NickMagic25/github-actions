@@ -1,0 +1,11 @@
+#!/bin/sh
+# Test stub: records arguments and fails sign or verify on request.
+{
+  echo "--- cosign"
+  for a in "$@"; do printf '[%s]\n' "$a"; done
+} >>"$STUB_LOG"
+case "$1" in
+  sign) exit "${STUB_SIGN_RC:-0}" ;;
+  verify) exit "${STUB_VERIFY_RC:-0}" ;;
+esac
+exit 0

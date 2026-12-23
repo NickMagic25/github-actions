@@ -1,0 +1,66 @@
+name: Cosign Sign
+description: >-
+  Keyless-sign a pushed container image by digest with the job's GitHub OIDC
+  identity, then verify that digest against the expected identity.
+  The calling job needs id-token: write and registry write access (for GHCR,
+  packages: write) and must already be logged in to the registry.
+
+inputs:
+  image:
+    description: Image repository without tag or digest (e.g. ghcr.io/owner/name)
+    required: true
+  digest:
+    description: Image digest to sign (sha256:<64 hex>), e.g. docker-build's digest output
+    required: true
+  certificate-identity:
+    description: >-
+      Expected signer identity, e.g.
+      https://github.com/OWNER/REPO/.github/workflows/FILE.yml@refs/heads/main
+    required: true
+  certificate-oidc-issuer:
+    description: Expected OIDC issuer
+    required: false
+    default: https://token.actions.githubusercontent.com
+  workflow-sha:
+    description: If set, verification also requires this commit SHA in the certificate
+    required: false
+    default: ""
+  verify:
+    description: Verify the signature after signing
+    required: false
+    default: "true"
+  install-cosign:
+    description: Install cosign with sigstore/cosign-installer
+    required: false
+    default: "true"
+  cosign-release:
+    description: cosign release for the installer (must be one it carries checksums for)
+    required: false
+    default: v3.1.5
+
+outputs:
+  ref:
+    description: The signed image@digest reference
+    value: ${{ steps.sign.outputs.ref }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install cosign
+      if: inputs.install-cosign == 'true'
+      uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      with:
+        cosign-release: ${{ inputs.cosign-release }}
+
+    - name: Sign and verify
+      id: sign
+      shell: sh
+      env:
+        INPUT_IMAGE: ${{ inputs.image }}
+        INPUT_DIGEST: ${{ inputs.digest }}
+        INPUT_CERTIFICATE_IDENTITY: ${{ inputs.certificate-identity }}
+        INPUT_CERTIFICATE_OIDC_ISSUER: ${{ inputs.certificate-oidc-issuer }}
+        INPUT_WORKFLOW_SHA: ${{ inputs.workflow-sha }}
+        INPUT_VERIFY: ${{ inputs.verify }}
+        EVENT_NAME: ${{ github.event_name }}
+      run: sh "$GITHUB_ACTION_PATH/sign.sh"

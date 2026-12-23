@@ -1,0 +1,30 @@
+name: CI
+
+# Checks that gate changes to the shared actions, including Renovate's
+# patch/minor automerge. Runs with read-only permissions and no secrets.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Shellcheck action scripts
+        run: |
+          shellcheck -s sh docker-build/build.sh cosign-sign/sign.sh tests/stubs/docker tests/stubs/cosign
+          shellcheck tests/run.sh
+
+      - name: Action script tests
+        run: bash tests/run.sh

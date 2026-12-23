@@ -1,5 +1,5 @@
 name: Docker Build
-description: Login to a registry and build (or build and push) a Docker image with buildx
+description: Login to a registry and build (or build and push) a Docker image with buildx, reporting the pushed digest
 
 inputs:
   dockerfile:
@@ -15,6 +15,25 @@ inputs:
     description: Target platform
     required: false
     default: linux/amd64
+  tags:
+    description: Additional full image references to tag, one per line
+    required: false
+    default: ""
+  labels:
+    description: Image labels as key=value, one per line
+    required: false
+    default: ""
+  push:
+    description: >-
+      auto (default) pushes on every event except pull_request and
+      pull_request_target; true pushes and is refused on those events;
+      false never pushes.
+    required: false
+    default: auto
+  verify-digest:
+    description: After a push, confirm the registry serves the reported digest
+    required: false
+    default: "true"
   registry:
     description: Registry hostname. Not required for PR builds.
     required: false
@@ -25,35 +44,45 @@ inputs:
     description: Registry password. Not required for PR builds.
     required: false
 
+outputs:
+  pushed:
+    description: "true when the image was pushed"
+    value: ${{ steps.build.outputs.pushed }}
+  image:
+    description: Image repository without tag (e.g. registry/project/name)
+    value: ${{ steps.build.outputs.image }}
+  digest:
+    description: Pushed manifest or index digest (sha256:...); empty when not pushed
+    value: ${{ steps.build.outputs.digest }}
+
 runs:
   using: composite
   steps:
     - name: Login to registry
-      if: github.event_name != 'pull_request'
+      if: >-
+        inputs.push != 'false' &&
+        github.event_name != 'pull_request' &&
+        github.event_name != 'pull_request_target' &&
+        inputs.registry != ''
       shell: sh
       env:
         REGISTRY: ${{ inputs.registry }}
         REGISTRY_USERNAME: ${{ inputs.registry-username }}
         REGISTRY_PASSWORD: ${{ inputs.registry-password }}
       run: |
-        echo "${REGISTRY_PASSWORD}" | docker login "${REGISTRY}" -u "${REGISTRY_USERNAME}" --password-stdin
+        printf '%s\n' "${REGISTRY_PASSWORD}" | docker login "${REGISTRY}" -u "${REGISTRY_USERNAME}" --password-stdin
 
-    - name: Build image (PR)
-      if: github.event_name == 'pull_request'
+    - name: Build image
+      id: build
       shell: sh
-      run: |
-        docker buildx build \
-          --platform ${{ inputs.platform }} \
-          --file "${{ inputs.dockerfile }}" \
-          "${{ inputs.context }}"
-
-    - name: Build and push image
-      if: github.event_name != 'pull_request'
-      shell: sh
-      run: |
-        docker buildx build \
-          --platform ${{ inputs.platform }} \
-          --push \
-          --tag "${{ inputs.image-name }}" \
-          --file "${{ inputs.dockerfile }}" \
-          "${{ inputs.context }}"
+      env:
+        INPUT_DOCKERFILE: ${{ inputs.dockerfile }}
+        INPUT_CONTEXT: ${{ inputs.context }}
+        INPUT_IMAGE_NAME: ${{ inputs.image-name }}
+        INPUT_PLATFORM: ${{ inputs.platform }}
+        INPUT_TAGS: ${{ inputs.tags }}
+        INPUT_LABELS: ${{ inputs.labels }}
+        INPUT_PUSH: ${{ inputs.push }}
+        INPUT_VERIFY_DIGEST: ${{ inputs.verify-digest }}
+        EVENT_NAME: ${{ github.event_name }}
+      run: sh "$GITHUB_ACTION_PATH/build.sh"
